@@ -270,10 +270,10 @@ Verify after any rollback: the active revision is `Healthy`/`Running` (`az conta
 
 ## Agent behavior
 
-- Temperature `0.0` for deterministic reviews.
+- Temperature `0.0`s.
 - Retrieves top-3 policy chunks before deciding.
 - Emits a fixed Slack markdown **Compliance Scorecard** (vendor name, overall status, financial review, security/data residency).
-- Sample policy rules live in `data/security_policy.txt` (SOC 2 / GDPR, $5M liability floor, US-East-2 / US-West-2 hosting).
+- Sample policy rules live in `data/security_policy.txt` (SOC 2 / GDPR, $5M liability floor, US-East-2 / US-West-2 hosting as used in our example).
 
 ## Violation review
 
