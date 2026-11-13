@@ -241,39 +241,17 @@ az containerapp update -g rg-west-deployments-kenji -n compliance-agent \
 - Verify: `az redis show -g rg-west-deployments-kenji -n kenjif-compliance-redis --query provisioningState` should be `Succeeded`, and the app logs `🛑 Duplicate Slack event ignored` when the same upload is delivered twice.
 - Azure Cache for Redis is Microsoft's older Redis offering; Azure Managed Redis is the successor. The app only needs standard Redis commands, so switching is just a new `REDIS_URL`.
 
-### Rollback strategies
-
-Always build to a **new, immutable tag** (`v3`, `v4`, ...) and never overwrite one, so every previous image stays in ACR and can be redeployed. Tags currently in the registry: `v1`, `v2`, `v3` (`az acr repository show-tags -n myacrreg --repository compliance-agent -o tsv`).
-
-1. **Roll back the image (default).** Point the app at the last known-good tag:
-   ```bash
-   az containerapp update -g rg-west-deployments-kenji -n compliance-agent \
-     --image myacrreg.azurecr.io/compliance-agent:v2
    ```
-   Note `v2` predates the Blob/OCR review code, so the review viewer endpoints and Blob persistence are absent after rolling back to it. Images before `v4` also predate the Redis dedup: they ignore `REDIS_URL` and use the in-memory guard, so keep `--max-replicas 1` if you roll back past `v4`.
-2. **Roll back to a previous revision.** Each update creates a revision; list them and reactivate an earlier one:
-   ```bash
-   az containerapp revision list -g rg-west-deployments-kenji -n compliance-agent -o table
-   az containerapp revision activate -g rg-west-deployments-kenji -n compliance-agent --revision <name>
-   ```
-   In single-revision mode the previous revision is deactivated after an update, and a revision keeps its own env and secret references, so check config before relying on this. Prefer option 1.
-3. **Roll back a config or secret change.** Env var changes also create a revision. Re-run `az containerapp update --set-env-vars ...` (or `az containerapp secret set`) with the old value, then restart the revision. Rotating `REVIEW_LINK_SECRET` invalidates all previously issued review links.
-4. **Roll back data.** Blob data is not rolled back by an image rollback. `review.json` and PDFs in the `reviews` container stay as written, so an older image may not understand newer review JSON. Enable blob versioning and soft delete to make data recoverable:
-   ```bash
-   az storage account blob-service-properties update -g rg-west-deployments-kenji \
-     --account-name kenjifcomplianceblob --enable-versioning true \
-     --enable-delete-retention true --delete-retention-days 7
-   ```
-5. **AI Search index.** `ingest_policies.py` upserts chunks by content hash and never deletes, so re-running it from an older commit restores old text but leaves chunks from newer policies in the index. To fully revert, delete the index (or the unwanted documents) in the portal first, then re-run it from the desired commit. Keep `data/*.txt` in git.
+**AI Search index.** `ingest_policies.py` upserts chunks by content hash and never deletes, so re-running it from an older commit restores old text but leaves chunks from newer policies in the index. To fully revert, delete the index (or the unwanted documents) in the portal first, then re-run it from the desired commit. Keep `data/*.txt` in git.
 
 Verify after any rollback: the active revision is `Healthy`/`Running` (`az containerapp revision list`) and `GET /docs` returns 200.
 
 ## Agent behavior
 
-- Temperature `0.0` for deterministic reviews.
+- Temperature `0.0`s.
 - Retrieves top-3 policy chunks before deciding.
 - Emits a fixed Slack markdown **Compliance Scorecard** (vendor name, overall status, financial review, security/data residency).
-- Sample policy rules live in `data/security_policy.txt` (SOC 2 / GDPR, $5M liability floor, US-East-2 / US-West-2 hosting).
+- Sample policy rules live in `data/security_policy.txt` (SOC 2 / GDPR, $5M liability floor, US-East-2 / US-West-2 hosting as used in our example).
 
 ## Violation review
 
